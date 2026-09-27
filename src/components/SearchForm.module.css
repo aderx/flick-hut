@@ -1,0 +1,28 @@
+.trigger {
+  position: relative;
+  display: flex;
+  height: 36px;
+  max-width: clamp(110px, 28vw, 260px);
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #ffffff0d;
+  border-radius: 999px;
+  background: #0000001a;
+  padding: 0 18px;
+  color: #ffffff73;
+  font-size: 12px;
+  transition: color .2s, background .2s, border-color .2s;
+}
+.trigger:hover { border-color: #ffffff26; background: #ffffff0d; color: #ffffffd9; }
+.highlighted, .highlighted:hover { color: #c8eee2; border-color: #b7e3d830; background: #b7e3d80a; }
+.progress { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); pointer-events: none; fill: none; overflow: visible; }
+.progress rect { width: calc(100% - 2px); height: calc(100% - 2px); stroke: #b7e3d8; stroke-width: 1.5px; stroke-dasharray: 28 72; animation: search-loading 1.6s linear infinite; }
+@keyframes search-loading { to { stroke-dashoffset: -100; } }
+@media (prefers-reduced-motion: reduce) { .progress rect { animation: none; stroke-dasharray: none; } }
+
+.historyItem { display: flex; max-width: 100%; align-items: center; border-radius: 8px; background: #ffffff0d; }
+.historyItem:hover { background: #a5f3fc14; }
+.historyDelete { display: flex; flex-shrink: 0; width: 28px; height: 32px; align-items: center; justify-content: center; border-radius: 6px; color: #ffffff70; opacity: 0; transition: opacity .15s, color .15s; }
+.historyItem:hover .historyDelete, .historyItem:focus-within .historyDelete { opacity: 1; }
+.historyDelete:hover { color: #fff; }
+@media (hover: none) { .historyDelete { opacity: 1; } }

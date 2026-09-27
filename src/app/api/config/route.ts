@@ -1,42 +1,18 @@
-import { getConfig, updateConfig } from "@/lib/service/config";
+import { getConfig } from "@/lib/service/config";
+import { getSession } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  if (!(await getSession()))
+    return NextResponse.json({ error: "请先登录" }, { status: 401 });
   try {
-    const config = getConfig();
-    return NextResponse.json(config);
-  } catch (error) {
+    const { platformList } = getConfig();
     return NextResponse.json(
-      { error: "Failed to read config file" },
-      { status: 500 }
+      { platformList: platformList.map(({ name, code }) => ({ name, code })) },
+      { headers: { "Cache-Control": "private, no-store" } }
     );
+  } catch {
+    return NextResponse.json({ error: "资源配置不可用" }, { status: 503 });
   }
 }
-
-export async function POST(request: Request) {
-  try {
-    const newConfig = await request.json();
-    updateConfig(newConfig);
-    return NextResponse.json({
-      message: "Configuration updated and saved successfully.",
-      current_config: newConfig,
-    });
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Failed to update config file" },
-      { status: 500 }
-    );
-  }
-}
-
-// 处理预检请求
-export async function OPTIONS() {
-  const headers = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Content-Length": "0",
-  };
-
-  return new NextResponse(null, { status: 204, headers });
-}
+// 平台配置随部署发布；网站不提供运行时改写配置的入口。

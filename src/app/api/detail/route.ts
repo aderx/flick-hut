@@ -1,9 +1,14 @@
+import { getSession, isSameOrigin } from "@/lib/auth";
 import { getConfig } from "@/lib/service/config";
 import { getVodList } from "@/lib/service/get-Vod-list";
 import { DetailAPIReq } from "@/types/detail";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  if (!(await getSession()))
+    return NextResponse.json({ error: "请先登录" }, { status: 401 });
+  if (!isSameOrigin(request))
+    return NextResponse.json({ error: "请求来源无效" }, { status: 403 });
   const { platformCode, videoId } = (await request.json()) as DetailAPIReq;
 
   if (!platformCode) {
