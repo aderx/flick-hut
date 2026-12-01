@@ -3,10 +3,15 @@
 import type Artplayer from "artplayer";
 import type { Option } from "artplayer";
 import { AlertCircle, LoaderCircle, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import styles from "@/features/playback/WatchStage.module.css";
 
 interface VideoPlayerProps {
   url: string;
+  overlay: ReactNode;
+  actions: ReactNode;
+  type?: "m3u8";
   cover: string;
   onNextEpisode?: () => void;
   hasNextEpisode?: boolean;
@@ -15,13 +20,28 @@ interface VideoPlayerProps {
   onProgress?: (position: number, duration: number) => void;
 }
 
+function bindAction(element: HTMLElement, role: "button" | "switch") {
+  element.tabIndex = 0;
+  element.setAttribute("role", role);
+  element.onkeydown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      event.stopPropagation();
+      element.click();
+    }
+  };
+}
+
 export default function VideoPlayer({
   url,
+  overlay,
+  actions,
+  type,
   cover,
   onNextEpisode,
   hasNextEpisode = false,
   progressKey,
-  initialTime = 0,
+  initialTime,
   onProgress,
 }: VideoPlayerProps) {
   const progressRef = useRef(onProgress);
@@ -30,7 +50,11 @@ export default function VideoPlayer({
   const nextRef = useRef(onNextEpisode);
   const autoNextRef = useRef(true);
   const nextTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [autoNext, setAutoNext] = useState(true);
+  const [hosts, setHosts] = useState<{
+    surface: HTMLDivElement;
+    actions: HTMLElement;
+  } | null>(null);
+  const episodic = !!onNextEpisode;
   const [nextPending, setNextPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +62,8 @@ export default function VideoPlayer({
 
   useEffect(() => {
     progressRef.current = onProgress;
-  }, [onProgress]);
+    initialRef.current = initialTime;
+  }, [onProgress, initialTime]);
   useEffect(() => {
     nextRef.current = onNextEpisode;
   }, [onNextEpisode]);
@@ -46,7 +71,6 @@ export default function VideoPlayer({
     try {
       const saved = localStorage.getItem("video-autonext");
       autoNextRef.current = saved !== "false";
-      setAutoNext(autoNextRef.current);
     } catch {
       /* 存储不可用时仍允许正常播放。 */
     }
@@ -58,19 +82,25 @@ export default function VideoPlayer({
     let lastSaved = 0;
     let completed = false;
     const videoKey = progressKey;
-    let lastCloudSaved = 0;
+    let started = false;
+    let lastReportedAt = 0;
+    let lastPosition = -1;
+    let lastDuration = -1;
     const reportProgress = () => {
-      if (
-        !player ||
-        !Number.isFinite(player.duration) ||
-        player.duration <= 0 ||
-        player.currentTime <= 0
-      )
-        return;
-      if (Date.now() - lastCloudSaved < 1500) return;
-      lastCloudSaved = Date.now();
-      progressRef.current?.(player.currentTime, player.duration);
+      if (!started || !player || completed) return;
+      const position = Number.isFinite(player.currentTime)
+        ? Math.max(0, player.currentTime)
+        : 0;
+      const duration = Number.isFinite(player.duration)
+        ? Math.max(0, player.duration)
+        : 0;
+      if (position === lastPosition && duration === lastDuration) return;
+      lastPosition = position;
+      lastDuration = duration;
+      lastReportedAt = Date.now();
+      progressRef.current?.(position, duration);
     };
+    setHosts(null);
     setLoading(true);
     setError("");
     setNextPending(false);
@@ -82,6 +112,7 @@ export default function VideoPlayer({
     };
     const saveProgress = () => {
       if (
+        !started ||
         !player ||
         completed ||
         !Number.isFinite(player.currentTime) ||
@@ -101,7 +132,7 @@ export default function VideoPlayer({
       }
     };
     const loadTimer = setTimeout(
-      () => fail("视频加载时间较长，可以重试或返回搜索选择其他资源平台。"),
+      () => fail("连接视频超时，可以重试或在资源列表中切换。"),
       25000
     );
     const ready = () => {
@@ -117,12 +148,49 @@ export default function VideoPlayer({
         const { default: Player } = await import("artplayer");
         const { default: Hls } = await import("hls.js");
         if (disposed || !containerRef.current) return;
+        const actionSlot = document.createElement("div");
+        const settings: NonNullable<Option["settings"]> = [];
+        if (hasNextEpisode)
+          settings.push({
+            name: "next-episode",
+            html: "播放下一集",
+            mounted(row) {
+              bindAction(row, "button");
+            },
+            onClick() {
+              this.setting.show = false;
+              cancelNext();
+              nextRef.current?.();
+            },
+          });
+        if (episodic)
+          settings.push({
+            name: "auto-next-episode",
+            html: "自动播放下一集",
+            switch: autoNextRef.current,
+            mounted(row) {
+              bindAction(row, "switch");
+              row.setAttribute("aria-checked", String(autoNextRef.current));
+            },
+            onSwitch(item, row) {
+              const enabled = !item.switch;
+              autoNextRef.current = enabled;
+              row.setAttribute("aria-checked", String(enabled));
+              if (!enabled) cancelNext();
+              try {
+                localStorage.setItem("video-autonext", String(enabled));
+              } catch {
+                /* 本次播放继续应用设置。 */
+              }
+              return enabled;
+            },
+          });
         const options: Option = {
           container: containerRef.current,
           url,
           poster: cover,
           lang: "zh-cn",
-          theme: "#5eead4",
+          theme: "#d4e7dc",
           autoplay: true,
           setting: true,
           playbackRate: true,
@@ -134,20 +202,12 @@ export default function VideoPlayer({
           fastForward: true,
           hotkey: true,
           moreVideoAttr: { playsInline: true },
-          controls: hasNextEpisode
-            ? [
-                {
-                  name: "next-episode",
-                  position: "left",
-                  index: 15,
-                  html: "下一集",
-                  tooltip: "播放下一集",
-                  click: () => nextRef.current?.(),
-                },
-              ]
-            : [],
+          settings,
+          controls: [
+            { name: "library", position: "right", index: 20, html: actionSlot },
+          ],
         };
-        if (/\.m3u8(?:[?#]|$)/i.test(url)) {
+        if (type === "m3u8" || /\.m3u8(?:[?#]|$)/i.test(url)) {
           options.type = "m3u8";
           options.customType = {
             m3u8: (video, source, art) => {
@@ -172,15 +232,36 @@ export default function VideoPlayer({
         }
         player = new Player(options);
         const art = player;
+        setHosts({ surface: art.template.$player, actions: actionSlot });
+        const gear = art.template.$controlsRight.querySelector<HTMLElement>(
+          ".art-control-setting"
+        );
+        if (gear) {
+          bindAction(gear, "button");
+          gear.setAttribute("aria-label", "播放设置");
+          gear.setAttribute("aria-expanded", "false");
+          art.on("setting", (open) =>
+            gear.setAttribute("aria-expanded", String(open))
+          );
+        }
         art.on("video:canplay", ready);
-        art.on("video:playing", ready);
+        art.on("video:playing", () => {
+          if (disposed) return;
+          ready();
+          // 首帧播放就建立记录；预加载、恢复旧进度或浏览器拒绝自动播放都不会触发。
+          if (!started) {
+            started = true;
+            completed = false;
+            reportProgress();
+          }
+        });
         art.on("video:error", () =>
-          fail("视频加载失败，请重试或返回搜索选择其他版本。")
+          fail("视频加载失败，可以重试或在资源列表中切换。")
         );
         // 等待视频时长可用后恢复进度，已接近片尾的记录从头播放。
         art.once("video:loadedmetadata", () => {
           let saved = initialRef.current;
-          if (!saved) {
+          if (saved === undefined) {
             try {
               const local = JSON.parse(
                 localStorage.getItem(videoKey) || "null"
@@ -191,6 +272,7 @@ export default function VideoPlayer({
             }
           }
           if (
+            typeof saved === "number" &&
             Number.isFinite(saved) &&
             saved > 0 &&
             Number.isFinite(art.duration) &&
@@ -201,23 +283,25 @@ export default function VideoPlayer({
           }
         });
         art.on("video:timeupdate", () => {
+          if (!started || completed) return;
           if (Date.now() - lastSaved >= 5000) {
             saveProgress();
             lastSaved = Date.now();
           }
-          if (Date.now() - lastCloudSaved >= 30000) reportProgress();
+          if (Date.now() - lastReportedAt >= 30000) reportProgress();
         });
         art.on("video:pause", () => {
           saveProgress();
           reportProgress();
         });
         art.on("video:play", () => {
-          completed = false;
           cancelNext();
         });
         art.on("video:ended", () => {
           reportProgress();
           completed = true;
+          started = false;
+          lastPosition = -1;
           try {
             localStorage.removeItem(videoKey);
           } catch {
@@ -250,86 +334,54 @@ export default function VideoPlayer({
       cancelNext();
       window.removeEventListener("pagehide", leave);
       leave();
+      started = false;
       player?.destroy();
     };
-  }, [url, cover, hasNextEpisode, attempt, progressKey]);
+  }, [url, type, cover, episodic, hasNextEpisode, attempt, progressKey]);
 
-  return (
-    <div>
-      <div className="relative overflow-hidden rounded-xl border border-white/10 bg-black sm:rounded-2xl">
-        <div ref={containerRef} className="aspect-video w-full" />
-        {loading && !error && (
-          <div
-            role="status"
-            className="pointer-events-none absolute inset-0 flex items-center justify-center gap-3 bg-black/70 text-sm text-zinc-300"
-          >
-            <LoaderCircle className="size-5 animate-spin" />
-            正在连接视频…
-          </div>
-        )}
-        {error && (
-          <div
-            role="alert"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-950/95 p-5 text-center"
-          >
-            <AlertCircle className="size-7 text-amber-200" />
-            <p className="max-w-md text-xs leading-6 text-zinc-300 sm:text-sm">
-              {error}
-            </p>
-            <button
-              type="button"
-              onClick={() => setAttempt((value) => value + 1)}
-              className="flex items-center gap-2 rounded-full bg-teal-300 px-4 py-2 text-xs font-medium text-zinc-950"
-            >
-              <RotateCcw className="size-3.5" />
-              重新加载
-            </button>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-4 text-xs text-zinc-500">
-        <p className="hidden sm:block">
-          空格 暂停 / 播放 <span className="mx-2 text-zinc-700">·</span> ← →
-          快退 / 快进
-        </p>
-        <label className="flex min-h-9 cursor-pointer items-center gap-2 text-zinc-400">
-          <input
-            type="checkbox"
-            checked={autoNext}
-            onChange={(event) => {
-              const value = event.target.checked;
-              autoNextRef.current = value;
-              setAutoNext(value);
-              if (!value) {
-                if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
-                setNextPending(false);
-              }
-              try {
-                localStorage.setItem("video-autonext", String(value));
-              } catch {
-                /* 本次会话仍应用设置。 */
-              }
+  const floating = !hosts || loading || !!error;
+  const chrome = (
+    <>
+      {loading && !error && (
+        <div role="status" className={styles.waiting}>
+          <LoaderCircle size={19} className="animate-spin" />
+          正在连接视频…
+        </div>
+      )}
+      {error && (
+        <div role="alert" className={styles.failure}>
+          <AlertCircle size={25} />
+          <p>{error}</p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            <RotateCcw size={14} />
+            重新加载
+          </button>
+        </div>
+      )}
+      {overlay}
+      {floating && <div className={styles.floatingActions}>{actions}</div>}
+      {nextPending && (
+        <p className={styles.countdown} role="status">
+          3 秒后播放下一集
+          <button
+            type="button"
+            onClick={() => {
+              if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
+              nextTimerRef.current = null;
+              setNextPending(false);
             }}
-            className="size-4 accent-teal-300"
-          />
-          自动播放下一集
-        </label>
-        {nextPending && (
-          <p role="status" className="flex items-center gap-3 text-teal-200">
-            3 秒后播放下一集
-            <button
-              type="button"
-              onClick={() => {
-                if (nextTimerRef.current) clearTimeout(nextTimerRef.current);
-                setNextPending(false);
-              }}
-              className="underline underline-offset-4"
-            >
-              取消
-            </button>
-          </p>
-        )}
-      </div>
+          >
+            取消
+          </button>
+        </p>
+      )}
+    </>
+  );
+  return (
+    <div className={styles.player}>
+      <div ref={containerRef} className="size-full" />
+      {hosts ? createPortal(chrome, hosts.surface) : chrome}
+      {!floating && hosts && createPortal(actions, hosts.actions)}
     </div>
   );
 }

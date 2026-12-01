@@ -1,25 +1,26 @@
 import fs from "fs";
 import path from "path";
-import { SiteConfig } from "@/types/config";
+import type { SiteConfig } from "@/types/config";
 
-let loadedConfig: SiteConfig;
+const configPath = path.join(process.cwd(), "config.json");
+let loadedConfig: SiteConfig | undefined;
+let modifiedAt = -1;
 
-// 读取配置文件
-export function getConfig() {
-  if (loadedConfig) {
+export function getConfig(): SiteConfig {
+  if (loadedConfig && process.env.NODE_ENV !== "development")
     return loadedConfig;
+  const timestamp = fs.statSync(configPath).mtimeMs;
+  if (!loadedConfig || modifiedAt !== timestamp) {
+    loadedConfig = JSON.parse(
+      fs.readFileSync(configPath, "utf8")
+    ) as SiteConfig;
+    modifiedAt = timestamp;
   }
-
-  const configPath = path.join(process.cwd(), "config.json");
-  const rawData = fs.readFileSync(configPath, "utf-8");
-
-  loadedConfig = JSON.parse(rawData);
   return loadedConfig;
 }
 
-// 更新配置文件
 export function updateConfig(newConfig: SiteConfig) {
-  const configPath = path.join(process.cwd(), "config.json");
-  fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 4), "utf-8");
+  fs.writeFileSync(configPath, JSON.stringify(newConfig, null, 4), "utf8");
   loadedConfig = newConfig;
+  modifiedAt = fs.statSync(configPath).mtimeMs;
 }

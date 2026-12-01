@@ -1,4 +1,6 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Flick Hut
+
+开放的影视搜索与播放站。直接进入即可找片、选集和续播。
 
 ## Getting Started
 
@@ -18,8 +20,6 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
@@ -35,24 +35,9 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-# TODO:
+## 片库与视频源
 
-平台相关：
-
-1. 支持选择单一平台进行检索 ✅
-2. 平台检索放到输入框后面 ✅
-3. 添加更多平台
-
-播放相关：
-
-1. 支持独立页面播放 ✅
-2. 切换集数 ✅
-3. 显示影视详情 ❌
-
-首页：
-
-1. 支持播放历史
-2. 支持收藏功能
-3. 支持搜索历史
-4. 优化内容区域空样式
-5. 搜索接口修改成普通 api，移除数据流 ✅
+- 首页、搜索结果、观看历史和收藏都可直接打开播放器。旧详情链接也会打开对应影片。影片开始播放时即建立观看记录。
+- 游客的收藏和历史保存在当前浏览器。旧账号可在「我的片库」找回自己的云端数据。部署配置见 [DEPLOYMENT.md](DEPLOYMENT.md)。
+- CMS 片源在 `config.json` 中维护。`manualOnly` 线路可手动搜索，已有影片直链仍可使用。
+- 首页首屏收录 Blender Foundation 的开放电影。播放器的「资源」页签提供影片与剧照的来源和许可链接。

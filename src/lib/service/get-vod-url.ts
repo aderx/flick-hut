@@ -1,34 +1,20 @@
 export interface GetVodUrlParams {
   urlType?: "list" | "detail";
-  // 类别ID
   typeId?: string;
-  // 页码
   pageNo?: number;
-  // 关键词
   keyword?: string;
-  // 最近几个小时内的数据
   hour?: number;
-  // 视频唯一标识符
   idList?: number[];
 }
 
-export function getVodUrl(url: string, params?: GetVodUrlParams) {
-  const {
-    urlType = "detail",
-    idList,
-    typeId,
-    pageNo,
-    keyword,
-    hour,
-  } = params || {};
-
-  return [
-    url,
-    urlType === "detail" ? "?ac=detail" : "?ac=list",
-    idList ? `&ids=${idList.join(",")}` : "",
-    typeId ? `&t=${typeId}` : "",
-    pageNo ? `&pg=${pageNo}` : "",
-    keyword ? `&wd=${keyword}` : "",
-    hour ? `&h=${hour}` : "",
-  ].join("");
+export function getVodUrl(base: string, params: GetVodUrlParams = {}) {
+  const url = new URL(base);
+  url.searchParams.set("ac", params.urlType || "detail");
+  if (params.idList?.length)
+    url.searchParams.set("ids", params.idList.join(","));
+  if (params.typeId) url.searchParams.set("t", params.typeId);
+  if (params.pageNo) url.searchParams.set("pg", String(params.pageNo));
+  if (params.keyword) url.searchParams.set("wd", params.keyword);
+  if (params.hour) url.searchParams.set("h", String(params.hour));
+  return url.toString();
 }

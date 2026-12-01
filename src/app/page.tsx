@@ -1,7 +1,14 @@
-import { requireUser } from "@/lib/auth";
+import { Suspense } from "react";
 import HomeClient from "../clients/home";
+import { LinkedPlayback } from "../clients/detail";
 
-export default async function Home() {
-  await requireUser();
-  return <HomeClient />;
+export default function Home() {
+  return (
+    <>
+      <HomeClient />
+      <Suspense fallback={null}>
+        <LinkedPlayback />
+      </Suspense>
+    </>
+  );
 }

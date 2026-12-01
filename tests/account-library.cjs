@@ -111,7 +111,7 @@ test("账号认证、签名、过期和撤销", async () => {
   assert.equal(auth.verifySessionToken(token), null);
   process.env.FLICK_USERS = JSON.stringify([alice, bob]);
 });
-test("未登录 API 与跨站写入被拒绝，配置写入不存在", async () => {
+test("游客可搜索与播放，云端片库仍需登录", async () => {
   assert.equal(
     auth.isSameOrigin(
       new Request("http://localhost:3000/api/auth/login", {
@@ -131,13 +131,29 @@ test("未登录 API 与跨站写入被拒绝，配置写入不存在", async () 
   cookie = undefined;
   assert.equal((await routes.GET()).status, 401);
   assert.equal((await routes.POST(req({}))).status, 401);
-  for (const p of ["search", "detail"])
-    assert.equal(
-      (await load(`src/app/api/${p}/route.ts`).POST(req({}))).status,
-      401
-    );
+  const search = load("src/app/api/search/route.ts");
+  const detail = load("src/app/api/detail/route.ts");
+  const query = { keyword: "Sintel", platformCodeList: ["blender"] };
+  assert.equal(
+    (await search.POST(req(query, "https://evil.test"))).status,
+    403
+  );
+  const found = await (await search.POST(req(query))).json();
+  assert.deepEqual(
+    found.searchList.map((item) => item.vod_id),
+    [2]
+  );
+  const selection = { platformCode: "blender", videoId: "2" };
+  assert.equal(
+    (await detail.POST(req(selection, "https://evil.test"))).status,
+    403
+  );
+  assert.equal(
+    (await (await detail.POST(req(selection))).json()).videoInfo.vod_name,
+    "辛特尔"
+  );
   const config = load("src/app/api/config/route.ts");
-  assert.equal((await config.GET()).status, 401);
+  assert.equal((await config.GET()).status, 200);
   assert.equal(config.POST, undefined);
   assert.equal((await login.POST(req({}, "https://evil.test"))).status, 403);
   assert.equal((await logout.POST(req({}, "https://evil.test"))).status, 403);
@@ -265,4 +281,55 @@ test("登录会话 Cookie、限流、无效数据和 KV 异常", async () => {
   delete process.env.KV_REST_API_TOKEN;
   assert.equal((await routes.GET()).status, 503);
   process.env.UPSTASH_REDIS_REST_TOKEN = old;
+});
+
+test("同一片源选择完整的直播放集，保留签名地址和旧集序", () => {
+  const { parseVodData } = load("src/lib/service/parse-vod-data.ts");
+  const { getVodUrl } = load("src/lib/service/get-vod-url.ts");
+  const row = {
+    vod_id: "42",
+    vod_name: "两集影片",
+    vod_pic: "",
+    vod_play_from: "网页$$$m3u8",
+    vod_play_url:
+      "正片$https://video.example/player.html?file=test.m3u8$$$上$https://video.example/1.m3u8?sig=a$b#下$https://video.example/2",
+  };
+  const [movie] = parseVodData("片源", "cms", [row, row]);
+  assert.deepEqual(movie.source, [
+    { name: "上", url: "https://video.example/1.m3u8?sig=a$b", type: "m3u8" },
+    { name: "下", url: "https://video.example/2", type: "m3u8" },
+  ]);
+  assert.equal(movie.vod_id, 42);
+  assert.equal(parseVodData("片源", "cms", [row, row]).length, 1);
+  const url = new URL(
+    getVodUrl("https://video.example/api?format=json", { keyword: "A&B #1" })
+  );
+  assert.equal(url.searchParams.get("wd"), "A&B #1");
+  assert.equal(url.searchParams.get("format"), "json");
+});
+
+test("首帧可保存零秒，旧集进度和账号缓存彼此独立", () => {
+  const { latestHistory, guestKey, pendingPrefix } = load(
+    "src/features/library/browser-library.ts"
+  );
+  const first = {
+    ...movie,
+    episodeIndex: 0,
+    episodeName: "上",
+    position: 0,
+    duration: 0,
+    updatedAt: Date.now(),
+  };
+  const second = {
+    ...first,
+    episodeIndex: 1,
+    episodeName: "下",
+    updatedAt: first.updatedAt + 1,
+  };
+  assert.ok(server.validateEntry(first, "history"));
+  assert.deepEqual(latestHistory([], first), [first]);
+  assert.deepEqual(latestHistory([second], first), [second]);
+  assert.deepEqual(latestHistory([first], second), [second]);
+  assert.notEqual(guestKey("history"), pendingPrefix("guest"));
+  assert.notEqual(pendingPrefix("guest"), pendingPrefix("another"));
 });

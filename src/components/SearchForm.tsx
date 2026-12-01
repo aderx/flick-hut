@@ -1,106 +1,295 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
-import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, Clock3, LoaderCircle, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Clock3,
+  Film,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import { useLibrary } from "@/features/library/LibraryProvider";
+import { openFilms } from "@/features/discover/open-films";
 import { useSearchStore } from "@/store/search";
 import styles from "./SearchForm.module.css";
 
-interface SearchFormProps {
+interface Props {
   initialKeyword: string;
-  isLoading: boolean;
+  home: boolean;
   onSearch: (keyword: string) => void;
   configError: boolean;
   onRetryConfig: () => void;
 }
 
-export default function SearchForm({ initialKeyword, isLoading, onSearch, configError, onRetryConfig }: SearchFormProps) {
+export default function SearchForm({
+  initialKeyword,
+  home,
+  onSearch,
+  configError,
+  onRetryConfig,
+}: Props) {
   const { username } = useLibrary();
-  const { searchPlatformList, selectedPlatformMap, updateSelectedPlatformMap, setSelectedPlatformMap } = useSearchStore();
-  const historyKey = `flick-search-history:${username}`;
+  const {
+    searchPlatformList,
+    selectedPlatformMap,
+    updateSelectedPlatformMap,
+    setSelectedPlatformMap,
+    setPanelOpen,
+  } = useSearchStore();
+  const storageKey = username
+    ? `flick-search-history:${username}`
+    : "flick-guest-search-history";
   const [keyword, setKeyword] = useState(initialKeyword);
   const [history, setHistory] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
-  const [platformsOpen, setPlatformsOpen] = useState(false);
+  const [filters, setFilters] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const selectedCount = Object.values(selectedPlatformMap).filter(Boolean).length;
+  const panelId = useId();
+  const selectedCount =
+    Object.values(selectedPlatformMap).filter(Boolean).length;
 
-  useEffect(() => setKeyword(initialKeyword), [initialKeyword]);
+  useEffect(() => {
+    setKeyword(initialKeyword);
+    setOpen(false);
+    setFilters(false);
+  }, [initialKeyword, home]);
+  useEffect(() => {
+    setPanelOpen(open);
+    return () => setPanelOpen(false);
+  }, [open, setPanelOpen]);
   useEffect(() => {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(historyKey) || "[]");
-      setHistory(Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string").slice(0, 8) : []);
-    } catch { setHistory([]); }
-  }, [historyKey]);
+      const stored: unknown = JSON.parse(
+        localStorage.getItem(storageKey) || "[]"
+      );
+      setHistory(
+        Array.isArray(stored)
+          ? stored
+              .filter((value): value is string => typeof value === "string")
+              .slice(0, 8)
+          : []
+      );
+    } catch {
+      setHistory([]);
+    }
+  }, [storageKey]);
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.target as HTMLElement)?.closest(
+          "input,textarea,select,[contenteditable],[role=dialog]"
+        ) ||
+        document.querySelector("[role=dialog]")
+      )
+        return;
+      event.preventDefault();
+      input.current?.focus();
+      setOpen(true);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", shortcut);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("keydown", shortcut);
+    };
+  }, []);
 
-  const search = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed || isLoading) return;
-    setKeyword(trimmed);
-    const next = [trimmed, ...history.filter((item) => item !== trimmed)].slice(0, 8);
-    setHistory(next);
-    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* 搜索不依赖本地存储。 */ }
+  function saveHistory(values: string[]) {
+    setHistory(values);
+    try {
+      if (values.length)
+        localStorage.setItem(storageKey, JSON.stringify(values));
+      else localStorage.removeItem(storageKey);
+    } catch {
+      /* 存储受限时仍可在本页搜索。 */
+    }
+  }
+  function search(value: string) {
+    const query = value.trim();
+    if (!query) {
+      input.current?.focus();
+      setOpen(true);
+      return;
+    }
+    setKeyword(query);
+    saveHistory(
+      [query, ...history.filter((entry) => entry !== query)].slice(0, 8)
+    );
     setOpen(false);
     input.current?.blur();
-    onSearch(trimmed);
-  };
-  const removeHistory = (item: string) => {
-    const next = history.filter((value) => value !== item);
-    setHistory(next);
-    try { localStorage.setItem(historyKey, JSON.stringify(next)); } catch { /* 本次页面仍保留删除结果。 */ }
-  };
-  const submit = (event: FormEvent) => { event.preventDefault(); search(keyword); };
+    onSearch(query);
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    search(keyword);
+  }
 
   return (
-    <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (value) setPlatformsOpen(false); }}>
-      <Dialog.Trigger asChild>
-        <button type="button" aria-label="打开搜索" aria-busy={isLoading} title={initialKeyword || "搜索影片"} className={`${styles.trigger} ${isLoading || initialKeyword ? styles.highlighted : ""}`}>
-          <Search className="size-3.5 shrink-0" />
-          <span className="truncate">{initialKeyword || "搜索影片"}</span>
-          {isLoading && <svg className={styles.progress} aria-hidden="true"><rect x="1" y="1" rx="17" pathLength="100" /></svg>}
-          {isLoading && <span role="status" className="sr-only">正在搜索 {initialKeyword}</span>}
+    <div
+      ref={root}
+      className={styles.root}
+      data-open={open}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          input.current?.focus();
+          setOpen(false);
+          setFilters(false);
+        }
+      }}
+    >
+      <form
+        role="search"
+        aria-label="影片搜索"
+        className={styles.field}
+        onSubmit={submit}
+      >
+        <Search className={styles.lens} size={22} aria-hidden="true" />
+        <input
+          ref={input}
+          type="search"
+          aria-label="搜索影片名称"
+          aria-controls={open ? panelId : undefined}
+          placeholder="搜索电影、剧集、动漫…"
+          value={keyword}
+          maxLength={100}
+          autoComplete="off"
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(event) => {
+            setKeyword(event.target.value);
+            setOpen(true);
+          }}
+        />
+        {keyword && (
+          <button
+            type="button"
+            className={styles.clear}
+            aria-label="清空关键词"
+            onClick={() => {
+              setKeyword("");
+              input.current?.focus();
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
+        {!keyword && <kbd aria-hidden="true">/</kbd>}
+        <button type="submit" className={styles.submit} aria-label="搜索影片">
+          <ArrowRight size={19} />
         </button>
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[linear-gradient(180deg,rgba(3,7,12,.96)_0%,rgba(3,7,12,.88)_38%,rgba(3,7,12,.45)_75%,rgba(3,7,12,.15)_100%)] backdrop-blur-[3px] data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
-        <Dialog.Content aria-describedby={undefined} onOpenAutoFocus={(event) => { event.preventDefault(); input.current?.focus(); }} className="fixed left-1/2 top-[max(24px,12svh)] z-50 max-h-[calc(100svh-max(24px,12svh)-24px)] w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-y-auto rounded-2xl p-1 text-zinc-200 outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-2 motion-reduce:animate-none">
-          <Dialog.Title className="sr-only">搜索影片</Dialog.Title>
-          <form role="search" onSubmit={submit} className="mb-6 flex h-14 items-center gap-3 border-b border-white/25 px-1 focus-within:border-cyan-200/60">
-            {isLoading ? <LoaderCircle className="size-5 shrink-0 animate-spin text-cyan-200" /> : <Search className="size-5 shrink-0 text-white/60" />}
-            <input ref={input} aria-label="搜索影片名称" type="search" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="搜索影片" autoComplete="off" maxLength={100} className="h-full min-w-0 flex-1 bg-transparent text-lg text-white outline-none placeholder:text-white/35 [&::-webkit-search-cancel-button]:hidden" />
-            {keyword && <button type="button" aria-label="清空关键词" className="p-2 text-white/50 hover:text-white" onClick={() => { setKeyword(""); input.current?.focus(); }}><X className="size-4" /></button>}
-            <button type="submit" disabled={!keyword.trim() || isLoading} className="flex h-9 shrink-0 items-center justify-center rounded-full px-3 text-xs text-cyan-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-35">确定</button>
-          </form>
-          <div role="region" aria-label="搜索历史与筛选" className="px-1">
-          {history.length > 0 && <>
-          <div className="mb-3 flex items-center justify-between text-xs text-zinc-400">
-            <span className="flex items-center gap-2"><Clock3 className="size-3.5" />搜索历史</span>
-            <button type="button" onClick={() => { setHistory([]); try { localStorage.removeItem(historyKey); } catch { /* 保留当前页清空结果。 */ } }} className="px-2 py-1 hover:text-white">清空历史</button>
+      </form>
+      {open && (
+        <div
+          id={panelId}
+          className={styles.panel}
+          role="region"
+          aria-label="搜索建议与平台"
+        >
+          <div className={styles.row}>
+            <span>
+              {history.length ? <Clock3 /> : <Film />}
+              {history.length ? "最近搜索" : "精选影片"}
+            </span>
+            {history.length > 0 && (
+              <button type="button" onClick={() => saveHistory([])}>
+                清空历史
+              </button>
+            )}
           </div>
-          <div className="flex flex-wrap gap-2">{history.map((item) => <div key={item} className={styles.historyItem}>
-            <button type="button" disabled={isLoading} onClick={() => search(item)} className="min-w-0 truncate py-2 pl-3 pr-1 text-left text-xs hover:text-cyan-100">{item}</button>
-            <button type="button" aria-label={`删除搜索历史：${item}`} title="删除此条历史" onClick={() => removeHistory(item)} className={styles.historyDelete}><X className="size-3" /></button>
-          </div>)}</div>
-          </>}
-          <div className={history.length ? "mt-5 border-t border-white/10 pt-3" : ""}>
-            <button type="button" aria-expanded={platformsOpen} aria-controls="search-platforms" onClick={() => setPlatformsOpen((value) => !value)} className="flex min-h-10 w-full items-center justify-between gap-3 text-xs text-zinc-400 hover:text-white">
-              <span className="flex items-center gap-2"><SlidersHorizontal className="size-3.5" />资源平台</span>
-              <span className="flex items-center gap-2"><span className={configError ? "text-amber-200" : "text-zinc-500"}>{configError ? "加载失败" : selectedCount ? `已选 ${selectedCount}` : "全部"}</span><ChevronDown className={`size-3.5 transition-transform ${platformsOpen ? "rotate-180" : ""}`} /></span>
-            </button>
-            {platformsOpen && <div id="search-platforms" className="pt-3">
-              <div className="mb-3 flex justify-end text-xs"><button type="button" disabled={isLoading} onClick={() => setSelectedPlatformMap({})} aria-pressed={!selectedCount} className={!selectedCount ? "text-cyan-200" : "text-zinc-400 hover:text-white"}>全部平台</button></div>
-              {configError ? <p role="status" className="text-xs text-amber-200">平台加载失败<button type="button" onClick={onRetryConfig} className="ml-3 underline">重试</button></p> : (
-                <div className="grid grid-cols-3 gap-2">{searchPlatformList.map((item) => {
-                  const selected = !!selectedPlatformMap[item.code];
-                  return <button type="button" key={item.code} disabled={isLoading} aria-pressed={selected} onClick={() => updateSelectedPlatformMap({ [item.code]: selected ? undefined : item })} className={`min-h-9 truncate rounded-lg border px-2 text-xs ${selected ? "border-cyan-200/30 bg-cyan-200/10 text-cyan-100" : "border-white/5 text-zinc-400 hover:bg-white/5"}`}>{item.name}</button>;
-                })}</div>
+          <div className={styles.chips}>
+            {(history.length
+              ? history
+              : openFilms.map((item) => item.vod_name)
+            ).map((value) => (
+              <div className={styles.chip} key={value}>
+                <button type="button" onClick={() => search(value)}>
+                  {value}
+                </button>
+                {history.length > 0 && (
+                  <button
+                    type="button"
+                    aria-label={`删除搜索历史 ${value}`}
+                    onClick={() =>
+                      saveHistory(history.filter((item) => item !== value))
+                    }
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={styles.filterToggle}
+            aria-expanded={filters}
+            onClick={() => setFilters(!filters)}
+          >
+            <span>
+              <SlidersHorizontal />
+              资源平台
+            </span>
+            <span>
+              {selectedCount ? `已选 ${selectedCount}` : "全部"}
+              <ChevronDown size={14} />
+            </span>
+          </button>
+          {filters && (
+            <div className={styles.choices}>
+              {configError ? (
+                <p role="status">
+                  平台加载失败{" "}
+                  <button type="button" onClick={onRetryConfig}>
+                    重试
+                  </button>
+                </p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={!selectedCount}
+                    onClick={() => setSelectedPlatformMap({})}
+                  >
+                    {!selectedCount && <Check />}全部平台
+                  </button>
+                  {searchPlatformList.map((item) => (
+                    <button
+                      type="button"
+                      key={item.code}
+                      aria-pressed={!!selectedPlatformMap[item.code]}
+                      onClick={() =>
+                        updateSelectedPlatformMap({
+                          [item.code]: selectedPlatformMap[item.code]
+                            ? undefined
+                            : item,
+                        })
+                      }
+                    >
+                      {selectedPlatformMap[item.code] && <Check />}
+                      {item.name}
+                    </button>
+                  ))}
+                </>
               )}
-            </div>}
-          </div>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

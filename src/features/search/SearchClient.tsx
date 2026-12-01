@@ -1,19 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
 import { Header } from "@/components/Header";
 import { MoveList } from "@/components/MoveList";
-import { SearchVideoListItem } from "@/types";
-import { SearchAPIRes } from "@/types/search";
-import { SearchEntry } from "./SearchEntry";
+import type { SearchVideoListItem } from "@/types";
+import type { SearchAPIRes } from "@/types/search";
+import styles from "./Results.module.css";
 
-function SearchPageContent({ keyword, platforms }: { keyword: string; platforms: string }) {
+function SearchPageContent({
+  keyword,
+  platforms,
+}: {
+  keyword: string;
+  platforms: string;
+}) {
   const [movies, setMovies] = useState<SearchVideoListItem[]>();
   const [loading, setLoading] = useState(!!keyword);
   const [error, setError] = useState("");
+  const [failedPlatforms, setFailedPlatforms] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -23,34 +28,91 @@ function SearchPageContent({ keyword, platforms }: { keyword: string; platforms:
     const timeout = window.setTimeout(() => controller.abort(), 30000);
     setLoading(true);
     setError("");
+    setFailedPlatforms([]);
     fetch("/api/search", {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-      body: JSON.stringify({ keyword, platformCodeList: platforms.split(",").filter(Boolean) }),
-    }).then(async (response) => {
-      if (response.status === 401) { window.location.reload(); return; }
-      if (!response.ok) throw new Error();
-      const data: SearchAPIRes = await response.json();
-      if (active) setMovies(data.searchList || []);
-    }).catch(() => {
-      if (active) setError(controller.signal.aborted ? "搜索超时，请减少资源平台后重试。" : "搜索暂时不可用，请重试。");
-    }).finally(() => { window.clearTimeout(timeout); if (active) setLoading(false); });
-    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        keyword,
+        platformCodeList: platforms.split(",").filter(Boolean),
+      }),
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || "搜索暂时不可用，请重试。");
+        if (active) {
+          const result: SearchAPIRes = data;
+          setMovies(result.searchList || []);
+          setFailedPlatforms(result.failedPlatforms || []);
+        }
+      })
+      .catch((cause) => {
+        if (active)
+          setError(
+            controller.signal.aborted
+              ? "搜索超时，请减少资源平台后重试。"
+              : cause instanceof Error
+              ? cause.message
+              : "搜索暂时不可用，请重试。"
+          );
+      })
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [keyword, platforms, attempt]);
 
-  return <div className="cinema-page">
-    <Header search={<SearchEntry keyword={keyword} platforms={platforms} isLoading={loading} />} />
-    <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 px-5 pb-16 sm:px-8 lg:px-14">
-      <Link href="/" className="mt-6 inline-flex min-h-10 items-center gap-2 text-xs text-zinc-400 hover:text-white"><ArrowLeft className="size-4" />返回推荐</Link>
-      {error ? <section role="alert" className="py-20 text-center text-sm text-zinc-400">
-        <p>{error}</p><button type="button" onClick={() => setAttempt((value) => value + 1)} className="mt-5 rounded-full bg-teal-300 px-5 py-2.5 text-zinc-950">重新搜索</button>
-      </section> : <MoveList movies={movies} isLoading={loading} keyword={keyword} />}
-    </main>
-  </div>;
+  return (
+    <div className={`cinema-page ${styles.page}`}>
+      <Header />
+      <main id="main-content" className={styles.main}>
+        {error ? (
+          <section role="alert" className={styles.empty}>
+            <h1>搜索暂时无法完成</h1>
+            <p>{error}</p>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              重新搜索
+            </button>
+          </section>
+        ) : (
+          <MoveList movies={movies} isLoading={loading} keyword={keyword} />
+        )}
+        {!!failedPlatforms.length && (
+          <details className={styles.failures}>
+            <summary>{failedPlatforms.length} 个平台暂未响应</summary>
+            <p>{failedPlatforms.join("、")}</p>
+          </details>
+        )}
+      </main>
+    </div>
+  );
 }
 
 export function SearchClient() {
   const params = useSearchParams();
   const keyword = (params.get("q") || "").trim().slice(0, 100);
-  const platforms = [...new Set((params.get("platforms") || "").split(",").map((code) => code.trim()).filter(Boolean))].sort().join(",");
-  return <SearchPageContent key={`${keyword}:${platforms}`} keyword={keyword} platforms={platforms} />;
+  const platforms = [
+    ...new Set(
+      (params.get("platforms") || "")
+        .split(",")
+        .map((code) => code.trim())
+        .filter(Boolean)
+    ),
+  ]
+    .sort()
+    .join(",");
+  return (
+    <SearchPageContent
+      key={`${keyword}:${platforms}`}
+      keyword={keyword}
+      platforms={platforms}
+    />
+  );
 }

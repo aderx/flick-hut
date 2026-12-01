@@ -1,0 +1,309 @@
+.page {
+  background: radial-gradient(
+      ellipse 85% 470px at 50% -190px,
+      #a1c5cb38,
+      transparent
+    ),
+    linear-gradient(160deg, #121719 0, #0b0e10 44rem);
+}
+.main {
+  flex: 1;
+  width: min(100%, 1700px);
+  margin: 0 auto;
+  padding: clamp(179px, 22svh, 248px) clamp(18px, 5vw, 88px) 75px;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: clamp(8px, 1.4vw, 22px);
+  margin-bottom: clamp(14px, 2vw, 27px);
+  min-width: 0;
+}
+.featuredTitle,
+.empty h1 {
+  font: 650 clamp(1.55rem, 2.15vw, 2.4rem) / 1.2 "Songti SC",
+    "Noto Serif CJK SC", Georgia, serif;
+  color: #fafaf5;
+}
+.featuredTitle {
+  margin-bottom: 18px;
+}
+.sort {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid #fff3;
+  border-radius: 99px;
+  background: #ffffff0a;
+  color: #e0e6e6;
+}
+.sort select {
+  max-width: 10em;
+  padding-right: 17px;
+  appearance: none;
+  background: transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.sort svg:last-child {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.sort option {
+  background: #202527;
+  color: white;
+}
+.filters {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 7px;
+  align-items: center;
+  min-height: 39px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff30 transparent;
+  overscroll-behavior-x: contain;
+}
+.filters > * {
+  flex: none;
+  white-space: nowrap;
+}
+.filters button,
+.more,
+.empty button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #ffffff22;
+  border-radius: 99px;
+  color: #c0c9ca;
+  font-size: 0.79rem;
+  background: #ffffff04;
+  transition: background 0.19s, color 0.19s, border-color 0.19s;
+}
+.filters button:hover,
+.more:hover,
+.empty button:hover {
+  background: #ffffff12;
+  border-color: #ffffff65;
+  color: #fff;
+}
+.filters button[aria-pressed="true"] {
+  background: #eef2ef;
+  border-color: #eef2ef;
+  color: #15191a;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(22px, 2.4vw, 44px) clamp(12px, 1.35vw, 27px);
+  perspective: 1600px;
+}
+.tile {
+  min-width: 0;
+  transform-origin: 50% 12%;
+  animation: revealCard 0.55s cubic-bezier(0.18, 0.72, 0.18, 1) both;
+  animation-delay: calc(var(--order) * 22ms);
+}
+@keyframes revealCard {
+  from {
+    opacity: 0;
+    transform: translateY(23px) rotateX(-26deg) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.results .toolbar {
+  animation: resolve 0.26s ease both;
+}
+@keyframes resolve {
+  from {
+    opacity: 0.2;
+  }
+}
+.rise {
+  animation: rise 0.52s cubic-bezier(0.18, 0.75, 0.25, 1) both;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(42px);
+  }
+}
+.skeleton i,
+.ghostCard b,
+.ghostCard small {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(108deg, #1c2225 22%, #2b3336 44%, #1c2225 66%);
+  background-size: 235% 100%;
+  animation: shimmer 1.65s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -75% 0;
+  }
+}
+.ghostSort {
+  flex: none;
+  width: 108px;
+  height: 34px;
+}
+.skeleton .ghostChip {
+  width: 77px;
+  height: 32px;
+  border-radius: 40px;
+}
+.ghostCard {
+  min-width: 0;
+}
+.ghostCard i {
+  aspect-ratio: 3 / 4;
+  border-radius: 13px;
+}
+.ghostCard b {
+  width: 72%;
+  height: 12px;
+  margin-top: 14px;
+}
+.ghostCard small {
+  width: 49%;
+  height: 8px;
+  margin-top: 8px;
+}
+.empty {
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  text-align: center;
+}
+.empty svg {
+  color: #a8b4b7;
+}
+.empty p,
+.failures {
+  color: #acb5b7;
+  font-size: 0.85rem;
+}
+.more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 32px auto 0;
+  min-height: 40px;
+}
+.failures {
+  margin-top: 28px;
+  font-size: 0.76rem;
+}
+.failures p {
+  margin-top: 8px;
+}
+@media (max-width: 1180px) {
+  .grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 920px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.scrollButtons {
+  position: fixed;
+  z-index: 18;
+  right: max(6px, env(safe-area-inset-right), 1vw);
+  top: 57%;
+  display: grid;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #ffffff2e;
+  border-radius: 99px;
+  background: #151a1d98;
+  backdrop-filter: blur(15px);
+  box-shadow: 0 4px 16px #0003;
+}
+.scrollButtons button {
+  width: 32px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  color: #ecf2ef;
+}
+.scrollButtons svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.7;
+}
+.scrollButtons button:hover:not(:disabled) {
+  background: #ffffff24;
+}
+.scrollButtons button:disabled {
+  opacity: 0.34;
+}
+@media (max-width: 960px) {
+  .main {
+    padding-right: 55px;
+  }
+}
+@media (max-width: 680px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .main {
+    padding-top: 151px;
+    padding-left: 13px;
+    padding-right: 45px;
+  }
+  .filters {
+    scrollbar-width: none;
+  }
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollButtons {
+    right: 4px;
+    padding: 2px;
+  }
+  .scrollButtons button {
+    width: 29px;
+    height: 34px;
+  }
+}
+@media (max-width: 490px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sort {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile,
+  .rise,
+  .results .toolbar,
+  .skeleton i,
+  .skeleton b,
+  .skeleton small {
+    animation: none;
+  }
+}

@@ -1,182 +1,266 @@
 "use client";
-
-import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import * as Popover from "@radix-ui/react-popover";
-import { ChevronUp, Pause, Play } from "lucide-react";
-import { SearchVideoListItem } from "@/types";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Pause,
+  Play,
+} from "lucide-react";
+import { useSearchStore } from "@/store/search";
+import { FavoriteButton } from "@/features/library/FavoriteButton";
+import { libraryMovie } from "@/features/library/types";
+import { playable, usePlayback } from "@/features/playback/playback";
+import { openFilms } from "./open-films";
+import { readStillPalette, type StillPalette } from "./still-palette";
 import styles from "./Recommendations.module.css";
 
-const SLIDE_MS = 8000;
-const BATCHES = 5;
+const featured = openFilms.map((movie) => playable(movie));
 
-export function Recommendations() {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [autoPlay, setAutoPlay] = useState(false);
-  const [batchMenuOpen, setBatchMenuOpen] = useState(false);
+export function Recommendations({
+  onPaletteChange,
+  active,
+  onBrowse,
+}: {
+  onPaletteChange: (palette: StillPalette) => void;
+  active: boolean;
+  onBrowse: () => void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [visible, setVisible] = useState(0);
+  const images = useRef<(HTMLImageElement | null)[]>([]);
+  const frame = useRef<number | null>(null);
+  const [auto, setAuto] = useState(false);
   const [hidden, setHidden] = useState(false);
-  const [failedPosters, setFailedPosters] = useState<string[]>([]);
-  const [page, setPage] = useState(1);
-  const [attempt, setAttempt] = useState(0);
-  const [movies, setMovies] = useState<SearchVideoListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [progress, setProgress] = useState(0);
-  const elapsed = useRef(0);
-  const touchStart = useRef<number | null>(null);
-  const swiped = useRef(false);
-  const resetProgress = useCallback(() => { elapsed.current = 0; setProgress(0); }, []);
-  const changeBatch = useCallback((direction: number) => {
-    setLoading(true);
-    resetProgress();
-    setPage((value) => (value - 1 + direction + BATCHES) % BATCHES + 1);
-  }, [resetProgress]);
+  const [focusInside, setFocusInside] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const preview = usePlayback((state) => Boolean(state.session));
+  const play = usePlayback((state) => state.open);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const film = openFilms[index];
+  const count = openFilms.length;
+  const searching = useSearchStore((state) => state.panelOpen);
+  const running =
+    active &&
+    auto &&
+    !searching &&
+    !hidden &&
+    !focusInside &&
+    !hovered &&
+    !preview;
+
+  const showLoadedStill = useCallback(
+    (i: number) => {
+      const image = images.current[i];
+      if (!image?.naturalWidth) return;
+      setVisible(i);
+      onPaletteChange(readStillPalette(image));
+    },
+    [onPaletteChange]
+  );
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
-    let active = true;
-    setLoading(true);
-    setError("");
-    fetch(`/api/discover?page=${page}`, { signal: controller.signal })
-      .then(async (response) => {
-        if (response.status === 401) { window.location.assign("/login"); return; }
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (active) {
-          setMovies(data.movies.slice(0, 6));
-          setActiveIndex(0);
-          resetProgress();
-          setFailedPosters([]);
-        }
-      })
-      .catch(() => { if (active) setError("推荐暂时不可用，请稍后重试"); })
-      .finally(() => { window.clearTimeout(timeout); if (active) setLoading(false); });
-    return () => { active = false; window.clearTimeout(timeout); controller.abort(); };
-  }, [page, attempt, resetProgress]);
+    showLoadedStill(index);
+  }, [index, showLoadedStill]);
 
   useEffect(() => {
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setAutoPlay(!reducedMotion.matches);
-    const motionChanged = () => setAutoPlay(!reducedMotion.matches);
-    const visibilityChanged = () => setHidden(document.hidden);
-    visibilityChanged();
-    reducedMotion.addEventListener("change", motionChanged);
-    document.addEventListener("visibilitychange", visibilityChanged);
+    const setting = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const motion = () => setAuto(!setting.matches);
+    const visibility = () => setHidden(document.hidden);
+    motion();
+    visibility();
+    setting.addEventListener("change", motion);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      reducedMotion.removeEventListener("change", motionChanged);
-      document.removeEventListener("visibilitychange", visibilityChanged);
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+      setting.removeEventListener("change", motion);
+      document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
 
-  const running = autoPlay && !hidden && !loading && !error && movies.length > 0;
   useEffect(() => {
     if (!running) return;
-    let lastTick = performance.now();
-    const timer = window.setInterval(() => {
-      const now = performance.now();
-      elapsed.current = Math.min(SLIDE_MS, elapsed.current + now - lastTick);
-      lastTick = now;
-      setProgress(elapsed.current / SLIDE_MS);
-    }, 80);
-    return () => window.clearInterval(timer);
-  }, [running, activeIndex, page]);
+    const timer = window.setTimeout(
+      () => setIndex((current) => (current + 1) % count),
+      10000
+    );
+    return () => window.clearTimeout(timer);
+  }, [count, index, running]);
 
-  // 进度与切片共用计时结果；最后一片完成后换批，新批从第一片开始。
-  useEffect(() => {
-    if (progress < 1 || loading || error) return;
-    if (activeIndex === movies.length - 1) changeBatch(1);
-    else { resetProgress(); setActiveIndex((index) => index + 1); }
-  }, [progress, loading, error, activeIndex, movies.length, changeBatch, resetProgress]);
+  function moveBackdrop(event: PointerEvent<HTMLElement>) {
+    if (
+      event.pointerType !== "mouse" ||
+      frame.current !== null ||
+      !window.matchMedia(
+        "(hover: hover) and (prefers-reduced-motion: no-preference)"
+      ).matches
+    )
+      return;
+    const { currentTarget, clientX, clientY } = event;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      const bounds = currentTarget.getBoundingClientRect();
+      currentTarget.style.setProperty(
+        "--pan-x",
+        ((clientX - bounds.left) / bounds.width) * 12 - 6 + "px"
+      );
+      currentTarget.style.setProperty(
+        "--pan-y",
+        ((clientY - bounds.top) / bounds.height) * 8 - 4 + "px"
+      );
+    });
+  }
 
-  const selectSlide = (index: number) => { resetProgress(); setActiveIndex(index); };
-  const current = movies[activeIndex];
-  const href = current ? `/detail?${new URLSearchParams({ code: current.platformCode, id: String(current.vod_id) })}` : "/";
+  function leaveBackdrop(event: PointerEvent<HTMLElement>) {
+    setHovered(false);
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    event.currentTarget.style.removeProperty("--pan-x");
+    event.currentTarget.style.removeProperty("--pan-y");
+  }
+
+  function advance(step: number) {
+    setIndex((current) => (current + step + count) % count);
+  }
 
   return (
-    <section className={styles.hero} aria-label="首页推荐" aria-roledescription="轮播图" aria-busy={loading}
-      onKeyDown={(event) => {
-        if (!loading && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-          event.preventDefault(); changeBatch(event.key === "ArrowLeft" ? -1 : 1);
-        }
+    <section
+      className={styles.hero}
+      data-film={film.vod_id}
+      data-search-open={searching}
+      aria-label="本期主推"
+      aria-roledescription="轮播图"
+      onFocus={() => setFocusInside(true)}
+      onBlur={(event) =>
+        setFocusInside(event.currentTarget.contains(event.relatedTarget))
+      }
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setHovered(true);
       }}
-      onTouchStart={(event) => { swiped.current = false; touchStart.current = event.touches[0].clientX; }}
+      onPointerMove={moveBackdrop}
+      onPointerLeave={leaveBackdrop}
+      onTouchStart={(event) => {
+        const point = event.touches[0];
+        touch.current = (event.target as HTMLElement).closest("button, a")
+          ? null
+          : { x: point.clientX, y: point.clientY };
+      }}
       onTouchEnd={(event) => {
-        if (touchStart.current !== null && !loading) {
-          const distance = event.changedTouches[0].clientX - touchStart.current;
-          if (Math.abs(distance) > 50) { swiped.current = true; changeBatch(distance > 0 ? -1 : 1); }
-        }
-        touchStart.current = null;
-      }} onTouchCancel={() => { touchStart.current = null; }}>
-      <div className={styles.atmosphere} aria-hidden="true" />
-      {movies.map((movie, index) => {
-        const poster = movie.vod_pic_slide || movie.vod_pic;
-        return poster && !failedPosters.includes(poster) ? <img
-          key={`${page}-${movie.platformCode}-${movie.vod_id}`} src={poster} alt="" aria-hidden="true" decoding="async"
-          onError={() => setFailedPosters((values) => [...values, poster])}
-          style={{ animationPlayState: running ? "running" : "paused" }}
-          className={`${styles.backdrop} ${index === activeIndex ? styles.activeBackdrop : ""}`}
-        /> : null;
-      })}
+        if (!touch.current) return;
+        const point = event.changedTouches[0];
+        const dx = point.clientX - touch.current.x;
+        const dy = point.clientY - touch.current.y;
+        touch.current = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy))
+          advance(dx < 0 ? 1 : -1);
+      }}
+      onTouchCancel={() => {
+        touch.current = null;
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+        event.preventDefault();
+        advance(event.key === "ArrowLeft" ? -1 : 1);
+      }}
+    >
+      <div
+        className={styles.backdrop}
+        aria-hidden="true"
+        data-motion={active && auto && !hidden && !preview}
+      >
+        {openFilms.map((item, i) => (
+          <div
+            key={item.vod_id}
+            className={styles.shot}
+            data-active={i === visible}
+            data-film={item.vod_id}
+          >
+            <img
+              ref={(node) => {
+                images.current[i] = node;
+              }}
+              src={item.vod_pic}
+              alt=""
+              fetchPriority={i === 0 ? "high" : "low"}
+              decoding="async"
+              onLoad={() => {
+                if (i === index) showLoadedStill(i);
+              }}
+            />
+          </div>
+        ))}
+      </div>
       <div className={styles.shade} aria-hidden="true" />
-      <div className={styles.edge} aria-hidden="true" />
-      {!loading && !error && current && <Link href={href} prefetch={false} target="_blank" rel="noopener noreferrer" aria-label={`在新标签页播放 ${current.vod_name}`} className={styles.slideLink} onClick={(event) => {
-        if (swiped.current) { event.preventDefault(); swiped.current = false; }
-      }} />}
       <div className={styles.content}>
-        {error ? <div role="status" className={styles.placeholder}>{error}<button type="button" className={styles.retry} onClick={() => { setLoading(true); setAttempt((value) => value + 1); }}>重试</button></div>
-          : loading || !current ? <div role="status" className={styles.placeholder}>正在选片<span className="motion-safe:animate-pulse">…</span></div>
-          : <div key={`${page}-${activeIndex}`} className={styles.caption} role="group" aria-roledescription="幻灯片" aria-label={`第 ${page} 批 · ${activeIndex + 1} / ${movies.length}：${current.vod_name}`}>
-            <h1 className={styles.title} title={current.vod_name}>{current.vod_name}</h1>
-            <p className={styles.metadata}>{[current.vod_year, current.type_name].filter(Boolean).join("  /  ")}</p>
-          </div>}
-      </div>
-      <div className={styles.bottom}>
-        <div className={styles.filmstrip} aria-label="选择推荐影片">
-          {movies.map((movie, index) => <button key={`${movie.platformCode}-${movie.vod_id}`} type="button" disabled={loading || !!error}
-            aria-label={`推荐 ${index + 1}：${movie.vod_name}`} aria-pressed={activeIndex === index} onClick={() => selectSlide(index)}
-            className={`${styles.film} ${activeIndex === index ? styles.selectedFilm : ""}`}>
-            <span className={styles.filmName}>{movie.vod_name}</span>
-            <span className={styles.filmTrack}
-              role={index === activeIndex ? "progressbar" : undefined}
-              aria-label={index === activeIndex ? "当前影片轮播进度" : undefined}
-              aria-valuemin={index === activeIndex ? 0 : undefined}
-              aria-valuemax={index === activeIndex ? 100 : undefined}
-              aria-valuenow={index === activeIndex ? Math.round(progress * 100) : undefined}
-              aria-hidden={index !== activeIndex ? true : undefined}>
-              <span className={styles.filmProgress} style={{ transform: `scaleX(${index < activeIndex ? 1 : index === activeIndex ? progress : 0})` }} />
-            </span>
-          </button>)}
+        <div
+          key={film.vod_id}
+          className={styles.copy}
+          aria-live={running ? "off" : "polite"}
+        >
+          <h1>{film.vod_name}</h1>
+          <p className={styles.original} lang="en">
+            {film.vod_en}
+          </p>
+          <p className={styles.synopsis}>{film.vod_blurb}</p>
         </div>
-        <nav className={styles.batches} aria-label="推荐批次">
-          <button type="button" disabled={!current || loading || !!error}
-            aria-label={`第 ${page} 批推荐，${autoPlay ? "暂停轮播" : "继续轮播"}`}
-            title={autoPlay ? "暂停轮播" : "继续轮播"}
-            onClick={() => setAutoPlay((value) => !value)} className={`${styles.batchCurrent} ${!autoPlay ? styles.pausedBatch : ""}`}>
-            <span className={styles.batchNumber} aria-hidden="true">{String(page).padStart(2, "0")}</span>
-            <span className={styles.batchIcon} aria-hidden="true">{autoPlay ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}</span>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.play}
+            onClick={(event) => play(featured, index, event.currentTarget)}
+          >
+            <Play fill="currentColor" size={16} aria-hidden="true" />
+            立即播放
           </button>
-          <Popover.Root open={batchMenuOpen} onOpenChange={setBatchMenuOpen}>
-            <Popover.Trigger asChild>
-              <button type="button" aria-label="选择推荐批次" className={styles.batchPicker}>
-                <span aria-hidden="true">/ {String(BATCHES).padStart(2, "0")}</span><ChevronUp className="size-3" aria-hidden="true" />
-              </button>
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Content side="top" align="end" sideOffset={10} className={styles.batchMenu} aria-label="选择推荐批次">
-                {Array.from({ length: BATCHES }, (_, index) => <button key={index} type="button" disabled={loading}
-                  aria-label={`第 ${index + 1} 批推荐`} aria-current={page === index + 1 ? "true" : undefined}
-                  className={`${styles.batchOption} ${page === index + 1 ? styles.selectedBatch : ""}`}
-                  onClick={() => {
-                    if (page !== index + 1) changeBatch(index + 1 - page);
-                    else setAutoPlay((value) => !value);
-                    setBatchMenuOpen(false);
-                  }}>{String(index + 1).padStart(2, "0")}</button>)}
-              </Popover.Content>
-            </Popover.Portal>
-          </Popover.Root>
-        </nav>
+          <FavoriteButton movie={libraryMovie(film)} compact />
+        </div>
       </div>
+      <button
+        type="button"
+        onClick={onBrowse}
+        className={styles.browse}
+        aria-label="向下浏览片单"
+        title="浏览片单"
+      >
+        <ChevronDown aria-hidden="true" />
+      </button>
+      <div className={styles.controls}>
+        <button
+          type="button"
+          aria-label="上一部精选"
+          onClick={() => advance(-1)}
+        >
+          <ChevronLeft />
+        </button>
+        <span aria-hidden="true">
+          {String(index + 1).padStart(2, "0")} <i>/</i>{" "}
+          {String(count).padStart(2, "0")}
+        </span>
+        <button
+          type="button"
+          aria-label="下一部精选"
+          onClick={() => advance(1)}
+        >
+          <ChevronRight />
+        </button>
+        <button
+          type="button"
+          className={styles.motion}
+          onClick={() => setAuto((value) => !value)}
+          aria-label={auto ? "暂停轮播" : "继续轮播"}
+        >
+          {auto ? <Pause /> : <Play />}
+        </button>
+      </div>
+      {running && (
+        <span key={index} className={styles.timer} aria-hidden="true" />
+      )}
     </section>
   );
 }

@@ -48,6 +48,8 @@ export interface VodDetailListItem {
   vod_pic: string;
   /** 视频缩略图 */
   vod_pic_thumb: string;
+  vod_pic_original?: string;
+  vod_pic_thumb_original?: string;
   /** 视频幻灯片图 */
   vod_pic_slide: string;
   /** 视频截图 */

@@ -1,72 +1,57 @@
-import { getSession, isSameOrigin } from "@/lib/auth";
+import type { SearchVideoListItem } from "@/types";
+import { NextResponse } from "next/server";
+import { isSameOrigin } from "@/lib/auth";
 import { getConfig } from "@/lib/service/config";
 import { getVodList } from "@/lib/service/get-Vod-list";
-import { SearchAPIReq } from "@/types/search";
-import { NextResponse } from "next/server";
+import { findOpenFilms, openPlatform } from "@/features/discover/open-films";
 
 export async function POST(request: Request) {
-  if (!(await getSession()))
-    return NextResponse.json({ error: "请先登录" }, { status: 401 });
   if (!isSameOrigin(request))
     return NextResponse.json({ error: "请求来源无效" }, { status: 403 });
-  const { keyword, platformCodeList } = (await request.json()) as SearchAPIReq;
-
-  if (!keyword) {
-    return NextResponse.json({ error: "keyword is required" }, { status: 400 });
-  }
-
-  const config = getConfig();
-  let sourceList = config.platformList;
-
-  if (platformCodeList && platformCodeList.length > 0) {
-    const findSouceList = platformCodeList
-      .map((code) => sourceList.find((item) => item.code === code))
-      .filter(Boolean) as typeof sourceList;
-
-    if (findSouceList.length === 0) {
-      return NextResponse.json(
-        { error: "数据异常，平台码无效" },
-        { status: 400 }
-      );
-    }
-
-    sourceList = findSouceList;
-  }
-
-  try {
-    // 并行处理所有源
-    const promises = sourceList.map(async (source) => {
-      try {
-        return await getVodList({
-          platfromCode: source.code,
-          vodParams: { keyword },
-        });
-      } catch (e) {
-        console.log("资源请求失败", { e, source, keyword });
-        return [];
-      }
-    });
-
-    const res = await Promise.all(promises);
-    const searchList = res.flat(1).filter(Boolean);
-
-    return NextResponse.json({ message: "检索完成", searchList });
-  } catch (error) {
+  const body = await request.json().catch(() => null);
+  const keyword = typeof body?.keyword === "string" ? body.keyword.trim() : "";
+  if (!keyword || keyword.length > 100)
     return NextResponse.json(
-      { error: "Failed to retrieve data" },
-      { status: 500 }
+      { error: "请输入 1 至 100 字的片名" },
+      { status: 400 }
+    );
+  const selected: unknown = body.platformCodeList ?? [];
+  if (
+    !Array.isArray(selected) ||
+    !selected.every((code) => typeof code === "string")
+  ) {
+    return NextResponse.json({ error: "平台列表无效" }, { status: 400 });
+  }
+
+  const codes = new Set(
+    selected.map((code) => (code === "lzzy" ? "lzzyz" : code))
+  );
+  const platforms = getConfig().platformList.filter((item) =>
+    codes.size ? codes.has(item.code) : !item.manualOnly
+  );
+  const includeOpen = !codes.size || codes.has(openPlatform.code);
+  if (!platforms.length && !includeOpen)
+    return NextResponse.json({ error: "平台码无效" }, { status: 400 });
+  const searchList: SearchVideoListItem[] = includeOpen
+    ? findOpenFilms(keyword)
+    : [];
+  const batches = await Promise.allSettled(
+    platforms.map((p) => getVodList(p.code, { keyword }))
+  );
+  const failedPlatforms: string[] = [];
+  batches.forEach((result, index) => {
+    if (result.status === "fulfilled") searchList.push(...result.value);
+    else failedPlatforms.push(platforms[index].name);
+  });
+  if (
+    platforms.length &&
+    failedPlatforms.length === platforms.length &&
+    !searchList.length
+  ) {
+    return NextResponse.json(
+      { error: "所选视频源暂时无法连接" },
+      { status: 502 }
     );
   }
-}
-
-// 处理预检请求
-export async function OPTIONS() {
-  const headers = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Content-Length": "0",
-  };
-
-  return new NextResponse(null, { status: 204, headers });
+  return NextResponse.json({ searchList, failedPlatforms });
 }

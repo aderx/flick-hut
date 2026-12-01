@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { Eye, EyeOff, LoaderCircle, LogIn } from "lucide-react";
 
@@ -22,7 +23,7 @@ export function LoginClient() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "登录失败");
-      window.location.assign("/");
+      window.location.assign("/library");
     } catch (cause) {
       setError(
         cause instanceof Error && cause.name !== "TimeoutError"
@@ -35,6 +36,10 @@ export function LoginClient() {
   return (
     <main className="cinema-page items-center justify-center px-5 py-16">
       <div className="tech-panel w-full max-w-sm rounded-3xl border border-cyan-200/15 p-7 sm:p-9">
+        <h1 className="mb-2 text-2xl font-bold">取回旧账号片库</h1>
+        <p className="mb-6 text-sm leading-6 text-zinc-400">
+          输入原账号即可读取云端收藏和观看记录。
+        </p>
         <form onSubmit={submit} className="space-y-5">
           <label className="block text-xs text-zinc-400">
             账号
@@ -89,9 +94,15 @@ export function LoginClient() {
             ) : (
               <LogIn className="size-4" />
             )}
-            {pending ? "登录中" : "登录"}
+            {pending ? "正在读取" : "打开云端片库"}
           </button>
         </form>
+        <Link
+          href="/"
+          className="mt-5 block text-center text-sm text-zinc-400 hover:text-white"
+        >
+          直接进入放映厅
+        </Link>
       </div>
     </main>
   );

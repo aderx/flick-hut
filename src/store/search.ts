@@ -1,6 +1,10 @@
 import { create } from "zustand";
 
 interface SearchStore {
+  homeBrowse: boolean;
+  setHomeBrowse: (value: boolean) => void;
+  panelOpen: boolean;
+  setPanelOpen: (open: boolean) => void;
   searchPlatformList: { name: string; code: string }[];
   selectedPlatformMap: { [code in string]?: { name: string; code: string } };
   updateSearchPlatformList: (
@@ -15,6 +19,10 @@ interface SearchStore {
 }
 
 export const useSearchStore = create<SearchStore>((set) => ({
+  homeBrowse: false,
+  setHomeBrowse: (homeBrowse) => set({ homeBrowse }),
+  panelOpen: false,
+  setPanelOpen: (panelOpen) => set({ panelOpen }),
   searchPlatformList: [],
   selectedPlatformMap: {},
   updateSearchPlatformList: (list) => set({ searchPlatformList: list }),

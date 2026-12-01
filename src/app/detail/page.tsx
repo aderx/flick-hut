@@ -1,18 +1,24 @@
-import { requireUser } from "@/lib/auth";
-import { DetailClient } from "@/clients/detail";
-import { Suspense } from "react";
+import { redirect } from "next/navigation";
 
-export default async function Home() {
-  await requireUser();
-  return (
-    <Suspense
-      fallback={
-        <div className="cinema-page items-center justify-center text-sm text-zinc-400">
-          加载中
-        </div>
-      }
-    >
-      <DetailClient />
-    </Suspense>
-  );
+export default async function LegacyDetail({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    code?: string | string[];
+    id?: string | string[];
+    p?: string | string[];
+  }>;
+}) {
+  const { code, id, p } = await searchParams;
+  if (
+    typeof code !== "string" ||
+    !code ||
+    typeof id !== "string" ||
+    !/^\d+$/.test(id) ||
+    Number(id) < 1
+  )
+    redirect("/");
+  const query = new URLSearchParams({ watch: code, id });
+  if (typeof p === "string" && /^\d+$/.test(p)) query.set("p", p);
+  redirect("/?" + query);
 }

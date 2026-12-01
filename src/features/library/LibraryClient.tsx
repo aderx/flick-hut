@@ -15,7 +15,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Header } from "@/components/Header";
 import { useLibrary } from "./LibraryProvider";
-import { LibraryEntry, libraryHref } from "./types";
+import type { LibraryEntry } from "./types";
+import { usePlayback } from "@/features/playback/playback";
 import { FavoriteButton } from "./FavoriteButton";
 
 function Poster({ entry }: { entry: LibraryEntry }) {
@@ -54,11 +55,20 @@ function Poster({ entry }: { entry: LibraryEntry }) {
     </div>
   );
 }
-export function LibraryClient() {
+export function LibraryClient({ cloudAccess }: { cloudAccess: boolean }) {
   const params = useSearchParams();
+  const play = usePlayback((state) => state.open);
   const collection = params.get("tab") === "history" ? "history" : "favorites";
-  const { favorites, history, loading, error, refresh, remove, clearHistory } =
-    useLibrary();
+  const {
+    username,
+    favorites,
+    history,
+    loading,
+    error,
+    refresh,
+    remove,
+    clearHistory,
+  } = useLibrary();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const entries = collection === "favorites" ? favorites : history;
@@ -81,7 +91,22 @@ export function LibraryClient() {
         className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-8 sm:px-8 lg:px-14"
       >
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold">我的片库</h1>
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">我的片库</h1>
+            <p className="mt-2 text-sm text-zinc-400">
+              {username
+                ? username + " · 云端同步"
+                : "收藏和观看记录保存在此浏览器"}
+              {!username && cloudAccess && (
+                <Link
+                  href="/login?library=cloud"
+                  className="ml-3 text-teal-200 underline underline-offset-4"
+                >
+                  取回旧账号片库
+                </Link>
+              )}
+            </p>
+          </div>
           <button
             type="button"
             onClick={refresh}
@@ -185,11 +210,12 @@ export function LibraryClient() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-            {entries.map((entry) => (
+            {entries.map((entry, index) => (
               <article key={entry.id} className="group relative min-w-0">
-                <Link
-                  href={libraryHref(entry, collection === "history")}
-                  prefetch={false}
+                <button
+                  type="button"
+                  className="block w-full text-left"
+                  onClick={(event) => play(entries, index, event.currentTarget)}
                   aria-label={`${
                     collection === "history" ? "继续观看" : "播放"
                   } ${entry.title}`}
@@ -203,13 +229,17 @@ export function LibraryClient() {
                   </h2>
                   <p className="mt-1.5 truncate text-xs text-zinc-500">
                     {entry.platformName}
-                    {collection === "history" && entry.position
-                      ? ` · ${Math.floor(entry.position / 60)} 分钟`
+                    {collection === "history"
+                      ? entry.position
+                        ? ` · ${Math.floor(entry.position / 60)}:${String(
+                            Math.floor(entry.position) % 60
+                          ).padStart(2, "0")}`
+                        : " · 刚开始观看"
                       : entry.year
                       ? ` · ${entry.year}`
                       : ""}
                   </p>
-                </Link>
+                </button>
                 <div className="absolute right-2 top-2">
                   {collection === "favorites" ? (
                     <FavoriteButton movie={entry} compact />

@@ -1,42 +1,71 @@
-import { SearchVideoListItem, SearchVideoSourceItem } from "@/types";
-import { VodDetailListItem } from "@/types/vod-detail";
+import type { SearchVideoListItem, SearchVideoSourceItem } from "@/types";
+import type { VodDetailListItem } from "@/types/vod-detail";
 
-// 解析CMS数据
-export function parseVodData(
-  sourceName: string,
-  sourceCode: string,
-  cmsList: VodDetailListItem[]
-): SearchVideoListItem[] {
-  const results: SearchVideoListItem[] = [];
-
-  for (const item of cmsList) {
-    // vod_play_url 的格式通常是 '播放源1$$$播放源2'
-    // 我们只取第一个播放源
-    const playUrlsStr = item.vod_play_url?.split("$$$")[0] || "";
-
-    const source: SearchVideoSourceItem[] = [];
-    // 视频列表以 '#' 分割
-    const episodes = playUrlsStr.split("#");
-    for (const episode of episodes) {
-      // 每一集是 '剧集名$播放链接'
-      const parts = episode.split("$");
-      if (parts.length === 2) {
-        const videoName = parts[0];
-        const videoUrl = parts[1];
-        source.push({ name: videoName, url: videoUrl });
-      }
+function playableGroup(group: string, label: string) {
+  const episodes: SearchVideoSourceItem[] = [];
+  for (const item of group.split("#")) {
+    const split = item.indexOf("$");
+    const address = (split < 0 ? item : item.slice(split + 1)).trim();
+    if (!/^https?:\/\//i.test(address)) continue;
+    const name = (split < 0 ? "" : item.slice(0, split).trim()) || "正片";
+    let path: string;
+    try {
+      path = new URL(address).pathname;
+    } catch {
+      continue;
     }
-
-    // 只有当成功解析出视频时才添加该条目
-    if (source.length > 0) {
-      results.push({
-        ...item,
-        source: source,
-        platformCode: sourceCode,
-        platformName: sourceName,
-      });
+    const isHls = /\.m3u8$/i.test(path);
+    const isFile = /\.(?:mp4|m4v|webm|mov|ogv)$/i.test(path);
+    // 有些 HLS 线路通过无扩展名的签名地址发片，网页解析线路不能直接交给播放器。
+    if (
+      isHls ||
+      isFile ||
+      (/m3u8|hls/i.test(label) && !/\.html?$/i.test(path))
+    ) {
+      episodes.push(
+        isFile ? { name, url: address } : { name, url: address, type: "m3u8" }
+      );
     }
   }
+  return episodes;
+}
 
+export function parseVodData(
+  name: string,
+  code: string,
+  rows: VodDetailListItem[]
+): SearchVideoListItem[] {
+  const results: SearchVideoListItem[] = [];
+  const seen = new Set<number>();
+  for (const row of rows) {
+    const id = Number(row?.vod_id);
+    if (
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      !row.vod_name ||
+      seen.has(id) ||
+      typeof row.vod_play_url !== "string"
+    )
+      continue;
+    const labels = (row.vod_play_from || "").split("$$$");
+    const groups = row.vod_play_url
+      .split("$$$")
+      .map((group, i) => playableGroup(group, labels[i] || ""));
+    // 每组是同一部影片的一套选集，选择可播集最全的一组，保持它自己的集序。
+    const source = groups.reduce(
+      (best, group) => (group.length > best.length ? group : best),
+      [] as SearchVideoSourceItem[]
+    );
+    if (!source.length) continue;
+    seen.add(id);
+    results.push({
+      ...row,
+      vod_id: id,
+      vod_pic: row.vod_pic || "",
+      platformName: name,
+      platformCode: code,
+      source,
+    });
+  }
   return results;
 }

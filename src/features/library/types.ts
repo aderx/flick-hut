@@ -21,6 +21,11 @@ export interface LibraryData {
   favorites: LibraryEntry[];
   history: LibraryEntry[];
 }
+export function isLibraryPoster(value: string) {
+  return (
+    /^https?:\/\//i.test(value) || /^\/stills\/[a-z0-9-]+\.webp$/.test(value)
+  );
+}
 export function libraryMovie(movie: SearchVideoListItem): LibraryMovie {
   return {
     id: `${movie.platformCode}:${movie.vod_id}`,
@@ -28,16 +33,7 @@ export function libraryMovie(movie: SearchVideoListItem): LibraryMovie {
     platformCode: movie.platformCode,
     platformName: movie.platformName,
     title: movie.vod_name,
-    poster: /^https?:\/\//i.test(movie.vod_pic || "") ? movie.vod_pic : "",
+    poster: isLibraryPoster(movie.vod_pic) ? movie.vod_pic : "",
     year: movie.vod_year || "",
   };
-}
-export function libraryHref(entry: LibraryEntry, resume = false) {
-  const params = new URLSearchParams({
-    code: entry.platformCode,
-    id: String(entry.videoId),
-  });
-  if (resume && entry.episodeIndex !== undefined)
-    params.set("p", String(entry.episodeIndex));
-  return `/detail?${params}`;
 }

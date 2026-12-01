@@ -1,11 +1,13 @@
 import { Suspense } from "react";
-import { requireUser } from "@/lib/auth";
 import { LibraryClient } from "@/features/library/LibraryClient";
-export default async function LibraryPage() {
-  await requireUser();
+export default function LibraryPage() {
   return (
     <Suspense fallback={<div className="cinema-page" />}>
-      <LibraryClient />
+      <LibraryClient
+        cloudAccess={Boolean(
+          process.env.FLICK_USERS && process.env.FLICK_SESSION_SECRET
+        )}
+      />
     </Suspense>
   );
 }

@@ -1,0 +1,112 @@
+.dock {
+  position: absolute;
+  z-index: 29;
+  left: 50%;
+  top: max(18px, 3.1svh);
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  width: min(660px, calc(100% - 38px));
+  transition: top 0.64s cubic-bezier(0.22, 0.78, 0.17, 1), width 0.52s ease,
+    gap 0.5s ease;
+  pointer-events: none;
+}
+.dock[data-home="true"] {
+  position: fixed;
+}
+.dock > * {
+  pointer-events: auto;
+}
+.dock[data-position="center"] {
+  top: calc(38svh - 83px);
+  gap: clamp(18px, 2.8svh, 32px);
+  width: min(620px, calc(100% - 40px));
+}
+.brand {
+  font-size: 1.83rem;
+  text-shadow: 0 3px 24px #0007;
+  transition: font-size 0.55s cubic-bezier(0.24, 0.75, 0.2, 1);
+  line-height: 1;
+}
+.brand > a {
+  font-size: inherit;
+}
+.dock[data-position="center"] .brand {
+  font-size: clamp(3.05rem, 5.25vw, 5.2rem);
+  filter: drop-shadow(0 3px 15px #1115);
+}
+.exitScene {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  background: #0b0e10;
+  animation: exitScene 0.64s cubic-bezier(0.4, 0, 0.4, 1) both;
+}
+.exitScene[data-waiting="true"] {
+  animation: none;
+}
+.exitScene img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: dim 0.45s ease-in both;
+}
+@keyframes dim {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes exitScene {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (max-width: 640px) {
+  .dock {
+    gap: 18px;
+    top: 19px;
+    width: calc(100% - 32px);
+  }
+  .brand {
+    font-size: 1.45rem;
+  }
+  .dock[data-position="center"] {
+    top: calc(35svh - 56px);
+    width: calc(100% - 38px);
+    gap: 18px;
+  }
+  .dock[data-position="center"] .brand {
+    font-size: clamp(2.8rem, 11vw, 4rem);
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .dock[data-position="center"] {
+    top: 17px;
+    gap: 10px;
+    width: min(490px, 65%);
+  }
+  .dock[data-position="center"] .brand {
+    font-size: 2.3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock,
+  .brand,
+  .exitScene,
+  .exitScene img {
+    transition: none;
+    animation: none;
+  }
+  .exitScene {
+    display: none;
+  }
+}

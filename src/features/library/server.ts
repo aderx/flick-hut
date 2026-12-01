@@ -1,7 +1,11 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { redis } from "@/lib/kv";
-import { LibraryCollection, LibraryEntry } from "./types";
+import {
+  isLibraryPoster,
+  type LibraryCollection,
+  type LibraryEntry,
+} from "./types";
 
 const SAVE_SCRIPT = `
 if ARGV[4]=='favorites' and redis.call('HEXISTS',KEYS[1],ARGV[1])==0 and redis.call('HLEN',KEYS[1])>=200 then return 0 end
@@ -43,7 +47,7 @@ export function validateEntry(
     !string("year", 20)
   )
     return null;
-  if (item.poster && !/^https?:\/\//i.test(item.poster as string)) return null;
+  if (item.poster && !isLibraryPoster(item.poster as string)) return null;
   const entry: LibraryEntry = {
     id: `${item.platformCode}:${item.videoId}`,
     platformCode: item.platformCode as string,
@@ -71,7 +75,7 @@ export function validateEntry(
       typeof item.updatedAt !== "number" ||
       !Number.isFinite(item.updatedAt) ||
       item.updatedAt > Date.now() + 300000 ||
-      item.updatedAt < Date.now() - 86400000
+      item.updatedAt <= 0
     )
       return null;
     Object.assign(entry, {
